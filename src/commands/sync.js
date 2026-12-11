@@ -42,7 +42,7 @@ import {
   realpathSync,
   rmSync,
 } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join, basename, relative, isAbsolute, sep } from 'node:path';
 
 import { detect, brokenConfig, noBrainAt } from '../context.js';
 import { block, planBlock, wrap, bytes, shrink } from '../output.js';
@@ -1122,7 +1122,11 @@ export function sync({ done: isDone, abort: isAbort, at, dotArchives = [] } = {}
     try {
       const seam = readSeam(d.vault);
       const files = dotArchives.map(expandPath);
-      if (files.some(path => fileExcluded(path, seam, d.vault))) {
+      if (files.some(path => {
+        const loc = relative(d.vault, path);
+        const insideVault = !isAbsolute(loc) && loc !== '..' && !loc.startsWith('..' + sep);
+        return fileExcluded(path, seam, insideVault ? d.vault : null);
+      })) {
         throw new Error('At least one reviewed Dot snapshot is excluded by this brain’s file policy.');
       }
       dotArchive = archiveDotSnapshots(d.vault, files);

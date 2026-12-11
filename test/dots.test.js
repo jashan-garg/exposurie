@@ -15,12 +15,13 @@ function fixture(t) {
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const env = { ...process.env, HOME: home, USERPROFILE: home, APPDATA: join(home, 'AppData', 'Roaming'), LOCALAPPDATA: join(home, 'AppData', 'Local') };
   const vault = join(home, 'brain');
-  function run(...args) {
-    const result = spawnSync(process.execPath, [BIN, ...args], { env, cwd: home, encoding: 'utf8' });
+  function invoke(cwd, ...args) {
+    const result = spawnSync(process.execPath, [BIN, ...args], { env, cwd, encoding: 'utf8' });
     assert.ifError(result.error);
     assert.equal(result.stderr, '');
     return result;
   }
+  const run = (...args) => invoke(home, ...args);
   const result = run('scaffold');
   assert.ok(existsSync(vault), result.stdout);
   function snapshot(name, data) {
@@ -28,7 +29,7 @@ function fixture(t) {
     writeFileSync(path, JSON.stringify(data), { mode: 0o600 });
     return path;
   }
-  return { vault, run, snapshot };
+  return { vault, run, snapshot, runFromRepository: (...args) => invoke(ROOT, ...args) };
 }
 
 function asJson(result, code = 0) {
@@ -66,7 +67,7 @@ test('Dot prompts are copy-ready Markdown, with structured output when requested
 });
 
 test('manual sync archives and stages reviewed records, then resumes after abort', async t => {
-  const { vault, run, snapshot } = fixture(t);
+  const { vault, run, snapshot, runFromRepository } = fixture(t);
   const file = snapshot('reviewed snapshot.json', capture());
 
   const help = run('sync', '--dot-archive', file, '--help');
@@ -75,7 +76,7 @@ test('manual sync archives and stages reviewed records, then resumes after abort
   assert.equal(asJson(run('sync', '--done', '--dot-archive', file, '--json'), 2).exit, 2);
   assert.equal(asJson(run('dot', 'status', '--json')).archive, null);
 
-  const staged = asJson(run('sync', '--dot-archive', file, '--json'));
+  const staged = asJson(runFromRepository('sync', '--dot-archive', file, '--json'));
   assert.equal(staged.fromDot, 4);
   assert.deepEqual(staged.dotArchive, { snapshotsAdded: 1, recordsAdded: 3 });
   const contents = readFileSync(join(staged.dir, 'conversations.md'), 'utf8');
