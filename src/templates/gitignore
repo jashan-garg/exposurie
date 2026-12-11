@@ -3,6 +3,9 @@
 .exposurie/staged/
 .exposurie/pending/
 
+# Local copies of reviewed Dot snapshots
+/raw/.dots/
+
 # OS junk
 .DS_Store
 Thumbs.db

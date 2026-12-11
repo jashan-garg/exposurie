@@ -14,6 +14,7 @@ import { scaffold } from './scaffold.js';
 import { sync } from './sync.js';
 import { read } from './read.js';
 import { dates } from './dates.js';
+import { dot } from './dot.js';
 import { decline } from './decline.js';
 import { update } from './update.js';
 import { uninstall } from './uninstall.js';
@@ -35,7 +36,8 @@ export const COMMANDS = {
   },
   sync: {
     summary: 'stage what is new so your agent can fold it into the brain',
-    run: (v) => sync({ done: v.done, abort: v.abort, at: v.at }),
+    flags: { 'dot-archive': { type: 'string', multiple: true } },
+    run: (v) => sync({ done: v.done, abort: v.abort, at: v.at, dotArchives: v['dot-archive'] }),
   },
   read: {
     summary: 'open a page or one section of it, list every page, or find a thing by its words',
@@ -57,6 +59,18 @@ export const COMMANDS = {
       offset: { type: 'string' },
     },
     run: (v, pos) => dates(v, pos),
+  },
+  dot: {
+    summary: 'inspect captured Dot history and print continuity prompts',
+    flags: {
+      'dot-id': { type: 'string' },
+      kind: { type: 'string' },
+      id: { type: 'string' },
+      revision: { type: 'string' },
+      limit: { type: 'string' },
+      offset: { type: 'string' },
+    },
+    run: (v, pos) => dot(v, pos),
   },
   decline: {
     summary: 'record that your user said no to a pending step, so it stops asking',
@@ -172,6 +186,7 @@ export function helpText() {
     '  --json          machine-readable output instead of the task list',
     '  --done          (sync) the pages are written; move the cutoff',
     '  --abort         (sync) throw the staged batch away; the cutoff stays put',
+    '  --dot-archive <file> (sync) preserve a reviewed Dot snapshot; repeat for more files',
     '  --because "..." (decline) what your user actually said',
     '',
     'READING',
@@ -206,6 +221,15 @@ export function helpText() {
     '  An event counts only when a page records it under "## Dated events", one',
     '  line each, naming a source that opens:',
     '      - 2026-06-01 | decision | What happened. | [[Source Page#Section]]',
+    '',
+    'DOT CONTINUITY',
+    `  ${cmd('dot snapshot-prompt')}       print the export instructions for your current Dot`,
+    `  ${cmd('sync --dot-archive <file>')} archive a reviewed snapshot during manual sync`,
+    `  ${cmd('dot status')}                show coverage of archived snapshots`,
+    `  ${cmd('dot history')}               list archive metadata with --limit and --offset`,
+    `  ${cmd('dot history --dot-id <dot> --kind <kind> --id <record>')} retrieve one record's versions`,
+    `  ${cmd('dot history --revision <sha256>')} retrieve one exact version`,
+    `  ${cmd('dot bootstrap')}             print the continuity instructions for a replacement Dot`,
     '',
     'UPDATING',
     // The second command a person types themselves, for the same reason as the

@@ -455,10 +455,10 @@ test('a flag only dates takes is refused by every other command, before anything
 
   const r = run('read', 'Project', '--limit', 'banana', '--order', 'sideways', '--at', vault);
   assert.equal(r.code, 2, `read --limit banana is a usage error, as it was before dates:\n${r.out}`);
-  assert.match(r.out, /Unknown option '--limit' for read\. Only dates takes it\./);
+  assert.match(r.out, /Unknown option '--limit' for read\. Use it with dates or dot\./);
 
-  // Every other command, and every one of the seven flags at least once.
-  const flags = ['--on', '--from', '--to', '--field', '--order', '--limit', '--offset'];
+  // Every other command, and every flag exclusive to dates at least once.
+  const flags = ['--on', '--from', '--to', '--field', '--order'];
   NAMES.filter((n) => n !== 'dates').forEach((name, i) => {
     const flag = flags[i % flags.length];
     const res = run(name, flag, '2026', '--at', vault);

@@ -80,11 +80,12 @@ anything is created.
 | `sync` | stages what is new, so your agent can fold it into the brain |
 | `read` | opens a page or one section of it, lists every page, or finds a thing by its words |
 | `dates` | says what happened when: dated events with their sources, or when pages were written |
+| `dot` | inspects archived ChatGPT Dot records and prints prompts for a Dot handoff |
 | `decline` | records that you said no to a pending step, so it stops asking |
 | `update` | installs the newest release and brings its own files up to match, keeping your brain |
 | `uninstall` | removes everything exposurie put on this machine, keeping your brain |
 
-The first six are typed by **your agent**. `update` and `uninstall` are
+`update` and `uninstall` are
 **yours** — see [Updating](#updating) and [Leaving](#leaving). Every command prints the exact next command to run, and
 `exposurie help` prints the whole list with its flags.
 
@@ -174,6 +175,14 @@ command ships — so a test greps every plan the tool can print and checks each
 command against the real command table.
 
 The full spec is in [`docs/output-contract.md`](docs/output-contract.md).
+
+## ChatGPT Dot continuity
+
+When you ask for a sync, Exposurie can archive a reviewed snapshot of your Dot's
+instructions, activity and chats. Your agent can turn the archived evidence
+into a Dot Continuity page. A replacement Dot can read that page after you give
+it the continuity instructions and access to the brain. See
+[Dot setup and snapshot format](docs/dots.md).
 
 ## What is yours and what is ours
 

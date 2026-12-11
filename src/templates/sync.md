@@ -35,6 +35,14 @@ job. Nothing is dropped — what did not fit is reported and comes next.
 6. **If it reports anything still waiting, GO BACK TO 1.** Immediately, and
    without asking. Repeat until it says nothing is waiting.
 
+If your user asks to include a reviewed ChatGPT Dot snapshot, add
+`--dot-archive <file>` to the initial sync. The archive remains in the brain
+while the usual stage and acknowledgment loop handles curation. Treat Dot
+records as evidence, and update **Dot Continuity** with verified standing
+instructions, work in progress, and links to relevant sources. Keep unknown
+coverage visible and check current permissions and live task state when
+handing the work to a replacement Dot.
+
 ### Step 6 is the one that gets dropped
 
 A batch is bounded so it fits in *your* context. It is not a limit on how much

@@ -21,11 +21,12 @@ let parsedValues = null;
 // What finishing an update changed, if this run did it. See below.
 let refreshed = null;
 
-// The three commands that must not ride the refresh: `scaffold` writes the
+// Commands that must not ride the refresh: `scaffold` writes the
 // same files and stamps the version itself, `uninstall` is taking them away,
 // and `update` does it at the one moment it is right to -- in the new copy,
-// after npm has run, never in the old one before.
-const NO_REFRESH = new Set(['scaffold', 'uninstall', 'update']);
+// after npm has run, never in the old one before. Dot queries are read-only,
+// and its two clipboard outputs must contain only the requested Markdown.
+const NO_REFRESH = new Set(['scaffold', 'uninstall', 'update', 'dot']);
 
 function main(argv) {
   let parsed;
@@ -82,7 +83,8 @@ function main(argv) {
     return {
       code: USAGE,
       error: {
-        message: `Unknown option '--${foreign}' for ${asked}. Only ${owners.join(', ')} takes it.`,
+        message: `Unknown option '--${foreign}' for ${asked}. ` +
+          (owners.length === 1 ? `Only ${owners[0]} takes it.` : `Use it with ${owners.join(' or ')}.`),
         fix: `RUN: ${cmd('help')}`,
       },
     };
@@ -201,6 +203,8 @@ if (result.passthrough) {
         text: render(result) + footer(result.code),
       };
   process.stdout.write(JSON.stringify(payload, null, 2) + '\n');
+} else if (result.markdown !== undefined) {
+  process.stdout.write(result.markdown);
 } else {
   process.stdout.write(render(result) + footer(result.code) + '\n');
 }

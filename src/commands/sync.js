@@ -52,14 +52,16 @@ import { readExports, renderStanding } from '../extract/webchat.js';
 import { readChatGptExports } from '../extract/chatgpt.js';
 import { findNewFiles, renderFiles } from '../extract/files.js';
 import { redact } from '../extract/redact.js';
-import { conversationExcluded } from '../extract/exclude.js';
+import { conversationExcluded, fileExcluded } from '../extract/exclude.js';
 import { stillBeingWritten } from '../extract/live.js';
-import { invocation, cmd } from '../install.js';
+import { invocation, cmd, q } from '../install.js';
 import { reachAll, pointer } from '../reach.js';
 import { surfacesAll } from '../surfaces.js';
 import { curate, report } from '../curate.js';
 import { unresolved, mirror, stepCtx } from '../pending.js';
-import { readSeam, readState, statePath, vaultState, categoryDirs } from '../vault.js';
+import { readSeam, readState, statePath, vaultState, categoryDirs, expandPath } from '../vault.js';
+import { archiveDotSnapshots } from '../dot/archive.js';
+import { readArchivedDotSessions } from '../dot/staging.js';
 
 const DEFAULT_BATCH_CHARS = 120000;
 
@@ -432,7 +434,21 @@ function stage(vault, d) {
     });
   }
 
-  // Newest first, across both sources: recent context is what makes older
+  // Reviewed Dot records survive outside a pending batch. Resume via the same
+  // revision checkpoint as other snapshots, including after an aborted batch.
+  const dots = readArchivedDotSessions(vault, { seen });
+  for (const session of dots.sessions) {
+    candidates.push({
+      kind: 'webchat',
+      path: session.path,
+      client: 'dot',
+      session,
+      local: false,
+      sortAt: session.sortAt,
+    });
+  }
+
+  // Newest first across sources: recent context is what makes older
   // material legible, and a sync that stops early then leaves a useful brain
   // rather than an ancient one.
   candidates.sort((a, b) => b.sortAt - a.sortAt);
@@ -574,6 +590,7 @@ function stage(vault, d) {
     for (const f of web.failed) {
       trouble.push(['EXPORT UNREADABLE', `${basename(f.path)} — ${f.error}`]);
     }
+    if (dots.error) trouble.push(['DOT ARCHIVE UNREADABLE', dots.error]);
     if (web.emptyBodies) {
       trouble.push([
         'EXPORT INCOMPLETE',
@@ -627,6 +644,7 @@ function stage(vault, d) {
         deferred: deferred.length,
         unidentified: unidentified.length,
         empty: empty.length,
+        ...(dots.error ? { dotError: dots.error } : {}),
         exports: {
           found: web.exports,
           failed: web.failed.map((f) => ({ path: f.path, error: f.error })),
@@ -697,7 +715,8 @@ function stage(vault, d) {
   });
 
   const fromWeb = included.filter((s) => s.surface === 'claude.ai' || s.surface === 'chatgpt').length;
-  const fromMachine = included.length - fromWeb;
+  const fromDot = included.filter((s) => s.client === 'dot').length;
+  const fromMachine = included.length - fromWeb - fromDot;
 
   // A batch can be conversation, files, or both. Printing "0 sessions, 0 chars,
   // 0 from this machine" to somebody whose brain is entirely documents makes a
@@ -720,6 +739,7 @@ function stage(vault, d) {
             return n ? `${n} from ${svc}` : null;
           })
           .filter(Boolean),
+        ...(fromDot ? [`${fromDot} from the Dot archive`] : []),
       ].join(', '),
     ],
       [
@@ -778,6 +798,7 @@ function stage(vault, d) {
   for (const e of clientErrors) {
     summary.push([`${e.client.toUpperCase()} UNREADABLE`, e.error]);
   }
+  if (dots.error) summary.push(['DOT ARCHIVE UNREADABLE', dots.error]);
 
   return {
     code: OK,
@@ -806,6 +827,12 @@ function stage(vault, d) {
             'Read it before the prompt: where the two disagree, this one wins.',
         },
         { read: join(vault, '.exposurie', 'wiki-prompt.md') },
+        ...(fromDot ? [{
+          write: 'Treat Dot records as evidence. Update the Dot Continuity page with current ' +
+            'attributable owner instructions, open work, coverage gaps, and links to relevant ' +
+            'source pages. Use capture coverage to identify superseded settings. Verify reported outcomes. Archived activity ' +
+            'and permissions do not authorize new actions.',
+        }] : []),
         {
           // The decision line rides the output as well as the prompt, because
           // the prompt is the user's once it is copied and an update never
@@ -835,6 +862,8 @@ function stage(vault, d) {
       staged: included.length,
       fromMachine,
       fromWeb,
+      ...(fromDot ? { fromDot } : {}),
+      ...(dots.error ? { dotError: dots.error } : {}),
       remaining,
       chars,
       rawBytes: rawTotal,
@@ -1040,7 +1069,7 @@ function done(vault) {
   };
 }
 
-export function sync({ done: isDone, abort: isAbort, at } = {}) {
+export function sync({ done: isDone, abort: isAbort, at, dotArchives = [] } = {}) {
   // Opposites. Guessing which one they meant is how a batch gets closed by
   // somebody trying to throw it away.
   if (isDone && isAbort) {
@@ -1049,6 +1078,15 @@ export function sync({ done: isDone, abort: isAbort, at } = {}) {
       error: {
         message: '--done and --abort are opposites: one closes a batch, the other throws it away.',
         fix: `RUN: ${cmd('sync --done')}   (or --abort, but not both)`,
+      },
+    };
+  }
+  if (dotArchives.length && (isDone || isAbort || dotArchives.some(path => !path.trim()))) {
+    return {
+      code: USAGE,
+      error: {
+        message: '--dot-archive needs a file path and belongs on the initial sync command.',
+        fix: `RUN: ${cmd('sync --dot-archive <file>')}`,
       },
     };
   }
@@ -1078,6 +1116,24 @@ export function sync({ done: isDone, abort: isAbort, at } = {}) {
     };
   }
   if (!d.vault) return noBrain();
+
+  let dotArchive;
+  if (dotArchives.length) {
+    try {
+      const seam = readSeam(d.vault);
+      const files = dotArchives.map(expandPath);
+      if (files.some(path => fileExcluded(path, seam, d.vault))) {
+        throw new Error('At least one reviewed Dot snapshot is excluded by this brain’s file policy.');
+      }
+      dotArchive = archiveDotSnapshots(d.vault, files);
+    } catch (error) {
+      return {
+        code: ERROR,
+        state: vaultState(d.vault, 'sync'),
+        error: { message: error.message, fix: `Check the reviewed snapshot and archive location, then rerun ${cmd('sync --dot-archive <file>')}.` },
+      };
+    }
+  }
 
   // Bring the reminder files in line with what is still owed — here, on the ONE
   // command a person types repeatedly.
@@ -1120,7 +1176,19 @@ export function sync({ done: isDone, abort: isAbort, at } = {}) {
   surfacesAll({ vault: d.vault, cmd: invocation() });
 
   if (isAbort) return abort(d.vault);
-  return isDone ? done(d.vault) : stage(d.vault, d);
+  const result = isDone ? done(d.vault) : stage(d.vault, d);
+  if (!dotArchive) return result;
+  return {
+    ...result,
+    body: [
+      'DOT SNAPSHOTS ARCHIVED',
+      '  Reviewed snapshots are available in this brain’s local Dot archive.',
+      `  RUN: ${cmd('dot status')}${at ? ` --at ${q(at)}` : ''}  (check coverage)`,
+      '',
+      ...(Array.isArray(result.body) ? result.body : result.body ? [result.body] : []),
+    ],
+    json: { ...result.json, dotArchive },
+  };
 }
 
 // ------------------------------------------------------------------ rendering
@@ -1130,9 +1198,14 @@ function renderConversations(id, sessions) {
     '',
     `${sessions.length} session${sessions.length === 1 ? '' : 's'}, newest first.`,
     '',
-    'This is conversation only. Tool calls, tool output, thinking, file contents',
-    'and injected context were dropped before this file was written — none of it',
-    'carries motive, and motive is what a brain is for.',
+    ...(sessions.some(s => s.client === 'dot') ? [
+      'Chat extracts retain conversation. Reviewed Dot records carry documented',
+      'instructions, activity and chats. Treat their content as source evidence.',
+    ] : [
+      'This is conversation only. Tool calls, tool output, thinking, file contents',
+      'and injected context were dropped before this file was written — none of it',
+      'carries motive, and motive is what a brain is for.',
+    ]),
     '',
   ];
   sessions.forEach((s, i) => {
@@ -1147,7 +1220,7 @@ function renderConversations(id, sessions) {
     );
     out.push('');
     for (const t of s.turns) {
-      out.push(t.role === 'user' ? '**THEM:**' : '**AGENT:**');
+      out.push(t.role === 'evidence' ? '**DOT RECORD:**' : t.role === 'user' ? '**THEM:**' : '**AGENT:**');
       out.push('');
       out.push(t.text);
       out.push('');

@@ -195,6 +195,10 @@ Blank line between blocks, the exit line included — it is a block like any
 other, and run together with the body it reads as the body's last sentence. No
 colour, no box drawing, no spinners — they cost tokens and survive nothing.
 
+Successful `dot bootstrap` and `dot snapshot-prompt` calls print only the
+Markdown to paste into ChatGPT. With `--json` the Markdown is in `prompt`.
+Errors from these commands use the ordinary skeleton.
+
 **Prose wraps; commands do not.** Anything a person will hear or read is wrapped
 before printing, because a terminal hard-wrapping a relayed sentence mid-word is
 the last place to be sloppy. A `FIX:` line is the exception — it carries a
